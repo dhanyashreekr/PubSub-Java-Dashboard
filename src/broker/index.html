@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pub/Sub Broker Dashboard</title>
+<style>
+  :root {
+    --bg: #f3f5f9; --card: #ffffff; --text: #1c2530; --muted: #667384;
+    --line: #e1e6ed; --accent: #1f6feb; --accent-text: #ffffff;
+    --ok: #17794a; --bad: #c4302b; --code: #f0f3f8; --chip: #e7efff; --chip-text: #1b4fb3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f151c; --card: #17202a; --text: #e5ecf3; --muted: #8b99a8;
+      --line: #2a3645; --accent: #4c9aff; --accent-text: #0b1520;
+      --ok: #3fb97a; --bad: #ff6b64; --code: #0c1218; --chip: #1c3350; --chip-text: #8fc2ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font-family: "Segoe UI", Arial, sans-serif; font-size: 15px; }
+  header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+           padding: 16px 24px; background: var(--card); border-bottom: 1px solid var(--line); }
+  h1 { font-size: 20px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .pill { padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+          border: 1px solid var(--line); color: var(--muted); }
+  .pill.ok { color: var(--ok); border-color: var(--ok); }
+  .pill.bad { color: var(--bad); border-color: var(--bad); }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px 24px; max-width: 1200px; margin: 0 auto; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; padding: 12px; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  td.num { width: 90px; }
+  td.act { width: 90px; text-align: right; }
+  .mono, .log { font-family: Consolas, "Courier New", monospace; }
+  .muted { color: var(--muted); }
+  .hint { color: var(--muted); font-size: 12.5px; margin: 8px 0 0; }
+  .row { display: flex; gap: 8px; margin-top: 10px; }
+  .stack { display: flex; flex-direction: column; gap: 10px; }
+  input { flex: 1; min-width: 0; padding: 8px 10px; font-size: 14px; color: var(--text);
+          background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  button { padding: 8px 14px; font-size: 14px; font-weight: 600; cursor: pointer; border-radius: 6px;
+           border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); }
+  button.small { padding: 3px 10px; font-size: 12.5px; background: transparent; color: var(--accent); }
+  button:hover { filter: brightness(1.08); }
+  #result { min-height: 20px; font-size: 13.5px; margin: 0; }
+  #result.ok { color: var(--ok); } #result.bad { color: var(--bad); }
+  .panel { height: 280px; overflow-y: auto; background: var(--code); border: 1px solid var(--line);
+           border-radius: 6px; padding: 8px 10px; }
+  .item { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .item:last-child { border-bottom: none; }
+  .time { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .chip { background: var(--chip); color: var(--chip-text); border-radius: 4px; padding: 1px 7px;
+          font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .text { overflow-wrap: anywhere; }
+  .log { font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .empty { color: var(--muted); font-size: 13.5px; padding: 6px 0; }
+  main #clients { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+  .wide { grid-column: 1 / -1; }
+  .head { display: flex; justify-content: space-between; align-items: center; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; min-height: 26px; }
+  .panel { height: 200px; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Pub/Sub Message Broker</h1><div class="sub">Every client below has its own TCP socket to the broker</div></div>
+  <div><button id="add" type="button">+ Add client</button> <span id="status" class="pill">connecting...</span></div>
+</header>
+<main>
+  <section class="card">
+    <h2>Publish a message</h2>
+    <form id="pubForm" class="stack" autocomplete="off">
+      <input id="pubTopic" placeholder="topic, e.g. sports" maxlength="30" required>
+      <input id="pubMsg" placeholder="message" maxlength="500" required>
+      <div><button>Send</button></div>
+      <p id="result"></p>
+    </form>
+  </section>
+  <section class="card">
+    <h2>Active topics</h2>
+    <table><thead><tr><th>Topic</th><th>Subscribers</th></tr></thead><tbody id="topics"></tbody></table>
+  </section>
+  <div id="clients"></div>
+  <section class="card wide"><h2>Broker log</h2><div id="log" class="panel log"></div></section>
+</main>
+<script>
+var cards = {}, logSince = 0, busy = false;
+function $(id) { return document.getElementById(id); }
+function el(tag, cls, text) { var e = document.createElement(tag); e.className = cls || ''; e.textContent = text || ''; return e; }
+function get(path) { return fetch(path, { cache: 'no-store' }).then(function (r) { return r.json(); }); }
+function post(path, data) {
+  return fetch(path, { method: 'POST', headers: { 'X-Dashboard': '1' }, body: new URLSearchParams(data || {}) })
+    .then(function (r) { return r.json(); })
+    .then(function (d) { $('result').textContent = d.reply; $('result').className = d.ok ? 'ok' : 'bad'; return d; });
+}
+function makeCard(name) {
+  var box = el('section', 'card'), head = el('div', 'head'), x = el('button', 'small', 'Disconnect');
+  var form = el('form', 'row'), input = el('input'), tags = el('div', 'tags'), feed = el('div', 'panel');
+  head.append(el('h2', '', name), x);
+  input.placeholder = 'topic to subscribe'; input.maxLength = 30; input.required = true;
+  form.append(input, el('button', '', 'Subscribe'));
+  x.onclick = function () { post('/removeclient', { client: name }).then(refresh); };
+  form.onsubmit = function (e) {
+    e.preventDefault();
+    post('/subscribe', { client: name, topic: input.value }).then(function (d) { if (d.ok) input.value = ''; refresh(); });
+  };
+  box.append(head, form, tags, feed);
+  $('clients').append(box);
+  return { box: box, tags: tags, feed: feed, since: 0 };
+}
+function update(d) {
+  $('topics').replaceChildren.apply($('topics'), d.topics.map(function (t) {
+    var tr = el('tr'); tr.append(el('td', 'mono', t.name), el('td', '', t.subscribers)); return tr;
+  }));
+  var live = d.clients.map(function (c) { return c.name; });
+  Object.keys(cards).forEach(function (n) { if (live.indexOf(n) < 0) { cards[n].box.remove(); delete cards[n]; } });
+  return Promise.all(d.clients.map(function (c) {
+    var card = cards[c.name] || (cards[c.name] = makeCard(c.name));
+    card.tags.replaceChildren.apply(card.tags, c.following.map(function (t) {
+      var b = el('button', 'small', t + ' \u00d7'); b.title = 'Unsubscribe';
+      b.onclick = function () { post('/unsubscribe', { client: c.name, topic: t }).then(refresh); };
+      return b;
+    }));
+    return get('/feed?client=' + c.name + '&since=' + card.since).then(function (f) {
+      if (!f.ok) return;
+      f.items.forEach(function (it) {
+        var row = el('div', 'item');
+        row.append(el('span', 'time', it.time), el('span', 'chip', it.topic), el('span', 'text', it.text));
+        card.feed.append(row); card.feed.scrollTop = card.feed.scrollHeight;
+      });
+      card.since = f.latest;
+    });
+  }));
+}
+function refresh() {
+  if (busy) return Promise.resolve();
+  busy = true;
+  var a = get('/topics').then(function (d) {
+    $('status').textContent = d.ok ? 'Broker connected' : d.reply;
+    $('status').className = 'pill ' + (d.ok ? 'ok' : 'bad');
+    if (d.ok) return update(d);
+  });
+  var b = get('/logs?since=' + logSince).then(function (d) {
+    d.lines.forEach(function (l) { $('log').append(el('div', '', l.text)); $('log').scrollTop = $('log').scrollHeight; });
+    logSince = d.latest;
+  });
+  return Promise.all([a, b]).catch(function () { $('status').textContent = 'Server stopped'; $('status').className = 'pill bad'; })
+    .then(function () { busy = false; });
+}
+$('add').onclick = function () { post('/addclient').then(refresh); };
+$('pubForm').onsubmit = function (e) {
+  e.preventDefault();
+  post('/publish', { topic: $('pubTopic').value, message: $('pubMsg').value }).then(function (d) { if (d.ok) $('pubMsg').value = ''; refresh(); });
+};
+get('/topics').then(function (d) {
+  if (d.clients && !d.clients.length) return post('/addclient').then(function () { return post('/addclient'); }).then(function () { return post('/addclient'); });
+}).then(function () { refresh(); setInterval(refresh, 1000); });
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+[21:40:02] === Pub/Sub Message Broker started on port 5000 ===
+[21:40:02] Dashboard running at http://localhost:8080
+[21:40:09] Client-1 connected (127.0.0.1)
+[21:40:09] Client-2 connected (127.0.0.1)
+[21:40:09] Client-3 connected (127.0.0.1)
+[21:40:09] Client-4 connected (127.0.0.1)
+[21:50:10] Client-2 SUBSCRIBED to 'sports'
+[21:50:14] Client-3 SUBSCRIBED to 'sports'
+[21:50:31] Client-4 SUBSCRIBED to 'tech'
+[21:51:20] Client-1 PUBLISHED to 'sports': India won
+[21:51:20] Delivered to 2 subscriber(s)
+[21:51:47] Client-1 PUBLISHED to 'tech': New AI model
+[21:51:47] Delivered to 1 subscriber(s)
+[21:52:24] Client-5 connected (127.0.0.1)
+[21:52:28] Client-5 disconnected
+[21:52:59] Client-1 PUBLISHED to 'sports': India won
+[21:52:59] Delivered to 2 subscriber(s)
+[21:53:13] Client-3 disconnected
+[21:53:38] Client-6 connected (127.0.0.1)
